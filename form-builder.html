@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Form Builder</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.4 "Segoe UI",system-ui,sans-serif;color:#1f2328;background:#f3f4f6;display:grid;grid-template-rows:52px 1fr;overflow:hidden}
+header{display:flex;align-items:center;gap:8px;padding:0 12px;background:#fff;border-bottom:1px solid #dde1e6}
+#title{font:600 16px "Segoe UI",system-ui,sans-serif;color:inherit;border:1px solid transparent;padding:6px 8px;border-radius:4px;width:min(420px,36vw);background:transparent}
+#title:hover{border-color:#dde1e6}
+#title:focus{border-color:#1f4e79;outline:none}
+#status{color:#6b7280;font-size:12px;margin-right:auto;white-space:nowrap}
+.btn{font:inherit;height:32px;padding:0 12px;border:1px solid #c9ced5;background:#fff;border-radius:4px;color:#1f2328;cursor:pointer;white-space:nowrap}
+.btn:hover:not(:disabled){background:#f3f4f6}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.primary{background:#1f4e79;border-color:#1f4e79;color:#fff}
+.btn.primary:hover{background:#183f62}
+.btn:focus-visible,.pal:focus-visible,.seg button:focus-visible{outline:2px solid #1f4e79;outline-offset:1px}
+.seg{display:inline-flex;border:1px solid #c9ced5;border-radius:4px;overflow:hidden}
+.seg button{font:inherit;border:0;background:#fff;height:30px;padding:0 14px;cursor:pointer;color:#1f2328}
+.seg button[aria-pressed="true"]{background:#1f4e79;color:#fff}
+.sep{width:1px;height:24px;background:#dde1e6;margin:0 4px}
+main{display:grid;grid-template-columns:208px 1fr 280px;min-height:0}
+#palette,#props{background:#fff;overflow:auto;padding:12px}
+#palette{border-right:1px solid #dde1e6}
+#props{border-left:1px solid #dde1e6}
+.grp{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#6b7280;margin:14px 8px 4px}
+.grp:first-child{margin-top:2px}
+.pal{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;border:1px solid transparent;border-radius:4px;background:none;font:inherit;text-align:left;cursor:grab;touch-action:none;color:inherit;user-select:none}
+.pal:hover{background:#f3f4f6;border-color:#dde1e6}
+.pal svg{width:18px;height:18px;flex:none;stroke:#4b5563;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#scroller{overflow:auto;padding:24px}
+#sheet{background:#fff;border:1px solid #dde1e6;border-radius:6px;padding:16px}
+#pvTitle{display:none;margin:0 0 16px;font-size:22px;font-weight:600}
+#canvas{position:relative}
+.edit #canvas{background-color:#f7f8fa;background-image:linear-gradient(to right,#e4e7eb 1px,transparent 1px),linear-gradient(to bottom,#e4e7eb 1px,transparent 1px);background-size:calc(100% / 12) 40px;box-shadow:inset -1px -1px 0 #e4e7eb}
+/* Edit mode: each control sits on a tinted card so it stands out from the grid */
+.edit .item{background:#eef4fa;border:1px solid #b9cde2;border-left:3px solid #1f4e79;box-shadow:0 1px 2px rgba(16,24,40,.08)}
+.edit .inner{padding:3px 8px}
+.edit .item .cap{color:#163a5c}
+.edit .item .ctl input,.edit .item .ctl select,.edit .item .ctl textarea{border-color:#9fb3c8}
+.item{position:absolute;border-radius:3px}
+.edit .item{cursor:move;touch-action:none}
+.edit .item:hover{border-color:#7f9cbb;border-left-color:#1f4e79;box-shadow:0 2px 6px rgba(16,24,40,.14)}
+.edit .item.sel{background:#e3edf8;outline:2px solid #1f4e79;outline-offset:2px}
+.item.dragging{opacity:.35}
+.inner{height:100%}
+.rh{position:absolute;right:-8px;bottom:-8px;width:12px;height:12px;background:#fff;border:2px solid #1f4e79;border-radius:2px;cursor:nwse-resize;display:none;touch-action:none}
+.edit .sel .rh{display:block}
+.ghost{position:absolute;background:rgba(31,78,121,.08);border:2px dashed #1f4e79;border-radius:4px;pointer-events:none}
+.floater{position:fixed;left:0;top:0;pointer-events:none;background:#1f4e79;color:#fff;padding:4px 10px;border-radius:4px;font-size:13px;z-index:10;white-space:nowrap}
+body.busy,body.busy *{cursor:grabbing!important;user-select:none}
+.empty{position:absolute;left:0;right:0;top:120px;text-align:center;color:#9aa3ad;pointer-events:none}
+.preview main{grid-template-columns:1fr}
+@media (max-width:1100px){main{grid-template-columns:176px 1fr 240px}#scroller{padding:12px}}
+.preview #palette,.preview #props{display:none}
+.preview #pvTitle{display:block}
+#props h2{font-size:15px;margin:2px 0 14px}
+.f{display:block;margin-bottom:12px}
+.f>span{display:block;font-size:12px;color:#4b5563;margin-bottom:4px}
+.f input[type=text],.f textarea,.f select{width:100%;font:inherit;color:inherit;padding:6px 8px;border:1px solid #c9ced5;border-radius:4px;background:#fff}
+.f textarea{resize:vertical;min-height:64px}
+.f input:focus,.f textarea:focus,.f select:focus{outline:2px solid #1f4e79;outline-offset:-1px;border-color:#1f4e79}
+.f.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
+.f.chk>span{margin:0;font-size:14px;color:inherit}
+.f.chk input{width:16px;height:16px;margin:0;accent-color:#1f4e79}
+.adv{border-top:1px solid #eef0f3;margin-top:18px;padding-top:14px}
+.actions{display:flex;gap:8px;margin-top:4px}
+.muted{color:#6b7280}
+.tips{font-size:12px;color:#6b7280;line-height:1.7;margin-top:16px}
+.tips b{font-weight:600;color:#4b5563}
+#file{display:none}
+</style>
+</head>
+<body class="edit">
+<header>
+  <input id="title" type="text" placeholder="Untitled form" aria-label="Form title" autocomplete="off" spellcheck="false">
+  <span id="status"></span>
+  <button class="btn" id="undo" title="Undo (Ctrl+Z)">Undo</button>
+  <button class="btn" id="redo" title="Redo (Ctrl+Y)">Redo</button>
+  <span class="sep"></span>
+  <div class="seg" role="group" aria-label="Mode">
+    <button id="mEdit" aria-pressed="true">Edit</button>
+    <button id="mPreview" aria-pressed="false">Preview</button>
+  </div>
+  <span class="sep"></span>
+  <button class="btn" id="new">New</button>
+  <button class="btn" id="open">Open</button>
+  <button class="btn primary" id="save" title="Save (Ctrl+S)">Save</button>
+  <input type="file" id="file" accept=".html,.htm,.json">
+</header>
+<main>
+  <nav id="palette" aria-label="Controls"></nav>
+  <div id="scroller">
+    <div id="sheet">
+      <h1 id="pvTitle"></h1>
+      <div id="canvas"><div id="layer"></div></div>
+    </div>
+  </div>
+  <aside id="props" aria-label="Properties"></aside>
+</main>
+
+<script>
+"use strict";
+/* ---------- Constants ---------- */
+const COLS = 12, R = 40, PA_W = 1366;          // 12 columns, 40px row unit, Power Apps tablet width
+const DRAFT_KEY = "formBuilder.draft.v1";
+
+const TYPES = {
+  label:     {name:"Label",            w:4,  h:1, mw:1, mh:1, props:{text:"Label text", size:"Normal", bold:false}},
+  header:    {name:"Section header",   w:12, h:1, mw:2, mh:1, props:{text:"Section"}},
+  text:      {name:"Single-line text", w:4,  h:2, mw:2, mh:2, props:{label:"Text", hint:"", required:false}},
+  textarea:  {name:"Multi-line text",  w:8,  h:3, mw:2, mh:3, props:{label:"Comments", hint:"", required:false}},
+  number:    {name:"Number",           w:3,  h:2, mw:1, mh:2, props:{label:"Number", hint:"", min:"", max:"", required:false}},
+  date:      {name:"Date / time",      w:3,  h:2, mw:2, mh:2, props:{label:"Date", mode:"Date", required:false}},
+  checkbox:  {name:"Checkbox",         w:3,  h:1, mw:2, mh:1, props:{label:"Checkbox", value:false}},
+  toggle:    {name:"Toggle",           w:3,  h:1, mw:2, mh:1, props:{label:"Toggle", value:false}},
+  dropdown:  {name:"Dropdown",         w:4,  h:2, mw:2, mh:2, props:{label:"Dropdown", options:["Option 1","Option 2","Option 3"], value:"", required:false}},
+  combo:     {name:"Combo box",        w:4,  h:2, mw:2, mh:2, props:{label:"Combo box", options:["Option 1","Option 2","Option 3"], multi:false, required:false}},
+  radio:     {name:"Radio buttons",    w:4,  h:3, mw:2, mh:2, props:{label:"Choose one", options:["Option 1","Option 2","Option 3"], layout:"Vertical", value:"", required:false}},
+  divider:   {name:"Divider",          w:12, h:1, mw:1, mh:1, props:{}},
+  signature: {name:"Signature line",   w:6,  h:2, mw:3, mh:2, props:{label:"Signature", required:false}}
+};
+
+const GROUPS = [
+  ["Text",   ["label","header"]],
+  ["Entry",  ["text","textarea","number","date"]],
+  ["Choice", ["checkbox","toggle","dropdown","combo","radio"]],
+  ["Layout", ["divider","signature"]]
+];
+
+const ICONS = {
+  label:'<path d="M4 6h12M4 10h12M4 14h7"/>',
+  header:'<path d="M4 6h12" stroke-width="2.6"/><path d="M4 12h12M4 15h12" stroke="#b8bec6"/>',
+  text:'<rect x="2.5" y="6" width="15" height="8" rx="1.5"/><path d="M5.5 8.5v3"/>',
+  textarea:'<rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M5.5 7h9M5.5 10h9M5.5 13h5"/>',
+  number:'<rect x="2.5" y="6" width="15" height="8" rx="1.5"/><path d="M6 8.5l1-.5v4M10 8.5h2l-2 3.5h2.5"/>',
+  date:'<rect x="3" y="4.5" width="14" height="12" rx="1.5"/><path d="M3 8.5h14M7 3v3M13 3v3"/>',
+  checkbox:'<rect x="4" y="4" width="12" height="12" rx="2"/><path d="M7 10l2 2 4-4"/>',
+  toggle:'<rect x="2.5" y="6" width="15" height="8" rx="4"/><circle cx="13.5" cy="10" r="2" fill="#4b5563"/>',
+  dropdown:'<rect x="2.5" y="6" width="15" height="8" rx="1.5"/><path d="M11.5 9l1.5 1.5L14.5 9"/>',
+  combo:'<rect x="2.5" y="6" width="15" height="8" rx="1.5"/><path d="M5.5 8.5v3M11.5 9l1.5 1.5L14.5 9"/>',
+  radio:'<circle cx="6" cy="6.5" r="2.5"/><circle cx="6" cy="6.5" r=".8" fill="#4b5563"/><circle cx="6" cy="13.5" r="2.5"/><path d="M11 6.5h6M11 13.5h6"/>',
+  divider:'<path d="M2.5 10h15"/>',
+  signature:'<path d="M3 15.5h14"/><path d="M4 12c2-5 3-6 4-4s0 4 2 2 2-3 4-1"/>'
+};
+
+const FIELDS = {
+  label:     [["text","Text","area"],["size","Size","select",["Small","Normal","Large"]],["bold","Bold","check"]],
+  header:    [["text","Text","text"]],
+  divider:   [],
+  text:      [["label","Label","text"],["hint","Hint text","text"],["required","Required","check"]],
+  textarea:  [["label","Label","text"],["hint","Hint text","text"],["required","Required","check"]],
+  number:    [["label","Label","text"],["hint","Hint text","text"],["min","Minimum","text"],["max","Maximum","text"],["required","Required","check"]],
+  date:      [["label","Label","text"],["mode","Type","select",["Date","Time","Date and time"]],["required","Required","check"]],
+  checkbox:  [["label","Label","text"],["value","Checked by default","check"]],
+  toggle:    [["label","Label","text"],["value","On by default","check"]],
+  dropdown:  [["label","Label","text"],["options","Choices (one per line)","lines"],["value","Default choice","choice"],["required","Required","check"]],
+  combo:     [["label","Label","text"],["options","Choices (one per line)","lines"],["multi","Allow more than one choice","check"],["required","Required","check"]],
+  radio:     [["label","Label","text"],["options","Choices (one per line)","lines"],["layout","Layout","select",["Vertical","Horizontal"]],["value","Default choice","choice"],["required","Required","check"]],
+  signature: [["label","Label","text"],["required","Required","check"]]
+};
+
+const PREFIX = {label:"lbl",header:"lbl",divider:"rec",text:"txt",textarea:"txt",number:"txt",date:"dte",checkbox:"chk",toggle:"tgl",dropdown:"drp",combo:"cmb",radio:"rdo",signature:"pen"};
+const HAS_CAPTION = new Set(["text","textarea","number","date","dropdown","combo","radio","signature"]);
+
+/* Shared control styles: used by the builder and copied into every saved form. */
+const CONTROL_CSS = `
+.ctl{height:100%;display:flex;flex-direction:column;gap:4px;min-width:0;font-size:14px;color:#1f2328;overflow:hidden}
+.cap{font-size:13px;font-weight:600;color:#3a3f45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px;flex:none}
+.req{color:#a4262c}
+.ctl input[type=text],.ctl input[type=number],.ctl input[type=date],.ctl input[type=time],.ctl input[type=datetime-local],.ctl select,.ctl textarea{font:inherit;width:100%;height:32px;flex:none;border:1px solid #b8bec6;border-radius:4px;padding:0 8px;background:#fff;color:inherit;box-sizing:border-box}
+.ctl textarea{flex:1 1 auto;height:auto;min-height:0;padding:6px 8px;resize:none}
+.ctl input:focus,.ctl select:focus,.ctl textarea:focus{outline:2px solid #1f4e79;outline-offset:-1px;border-color:#1f4e79}
+.c-label{justify-content:center;white-space:pre-wrap;line-height:1.35}
+.c-label.sz-small{font-size:12px}.c-label.sz-large{font-size:18px}.c-label.b{font-weight:600}
+.c-header{justify-content:flex-end;font-size:18px;font-weight:600;border-bottom:2px solid #1f4e79;padding-bottom:4px;white-space:nowrap;text-overflow:ellipsis}
+.c-divider{justify-content:center}.c-divider hr{width:100%;border:0;border-top:1px solid #b8bec6;margin:0}
+.c-check{justify-content:center}
+.c-check label{display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0}
+.c-check label span{overflow:hidden;line-height:1.3;overflow-wrap:anywhere}
+.c-check input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;accent-color:#1f4e79}
+.c-check input.switch{appearance:none;-webkit-appearance:none;width:36px;height:20px;border-radius:10px;background:#b8bec6;position:relative;cursor:pointer;transition:background .15s}
+.c-check input.switch::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.c-check input.switch:checked{background:#1f4e79}
+.c-check input.switch:checked::before{left:18px}
+.c-check input:focus-visible{outline:2px solid #1f4e79;outline-offset:2px}
+.c-radio .opts{display:flex;flex-direction:column;gap:4px}
+.c-radio.horizontal .opts{flex-direction:row;flex-wrap:wrap;gap:4px 18px}
+.c-radio label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.c-radio input{margin:0;width:16px;height:16px;accent-color:#1f4e79}
+.c-sig .sigline{flex:1 1 auto;border-bottom:1px solid #3a3f45;min-height:20px}
+`;
+document.head.insertAdjacentHTML("beforeend", "<style>" + CONTROL_CSS + "</style>");
+
+/* ---------- State ---------- */
+let title = "", items = [], sel = null, mode = "edit", nextId = 1;
+let hist = [], hi = -1, savedSnap = "";
+
+const $ = s => document.querySelector(s);
+const canvas = $("#canvas"), layer = $("#layer"), scroller = $("#scroller"), props = $("#props");
+
+/* ---------- Helpers ---------- */
+function esc(v){return String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);}
+function clone(x){return JSON.parse(JSON.stringify(x));}   // works on older Edge (no structuredClone)
+function clampInt(v, lo, hi){v = Math.round(Number(v)); if(!isFinite(v)) v = lo; return Math.min(hi, Math.max(lo, v));}
+function byId(id){return items.find(i => i.id === id);}
+function sorted(){return [...items].sort((a,b) => a.row - b.row || a.col - b.col);}
+function maxBottom(){return items.reduce((m,i) => Math.max(m, i.row + i.h), 0);}
+function collides(c, r, w, h, ex){
+  return items.some(i => i.id !== ex && c < i.col + i.w && c + w > i.col && r < i.row + i.h && r + h > i.row);
+}
+function findFree(c, r, w, h, ex){
+  for(let row = r; row < r + 2000; row++) if(!collides(c, row, w, h, ex)) return {col:c, row};
+  return {col:c, row:maxBottom()};
+}
+function makeItem(type, col, row){
+  const t = TYPES[type];
+  return {id:"c" + (nextId++), type, col, row, w:t.w, h:t.h, name:"", ...clone(t.props)};
+}
+function snapshot(){return JSON.stringify({title, items});}
+
+/* Power Apps style names: prefix + PascalCase of the label, unique across the form. */
+function pascal(s){
+  return String(s || "").replace(/[^A-Za-z0-9 ]+/g, " ").trim().split(/\s+/).filter(Boolean).slice(0,4)
+    .map(w => w[0].toUpperCase() + w.slice(1)).join("");
+}
+function cleanName(s){s = String(s || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 40); return /^[0-9]/.test(s) ? "_" + s : s;}
+function autoName(it){return PREFIX[it.type] + (pascal(it.label || it.text) || pascal(TYPES[it.type].name));}
+const PREFIX_RE = /^(lbl|rec|txt|dte|chk|tgl|drp|cmb|rdo|pen)(?=[A-Z_0-9])/;
+/* Map of id -> control name, and id + ":cap" -> name of its separate caption Label.
+   All names (controls and captions) are unique, case-insensitively, as Power Apps requires. */
+function nameMap(){
+  const used = new Set(), m = new Map(), list = sorted();
+  const take = base => { let n = base, k = 2; while(used.has(n.toLowerCase())) n = base + (k++); used.add(n.toLowerCase()); return n; };
+  for(const it of list) m.set(it.id, take(cleanName(it.name) || autoName(it)));
+  for(const it of list){
+    if(!HAS_CAPTION.has(it.type) && it.type !== "toggle") continue;
+    const nm = m.get(it.id);
+    m.set(it.id + ":cap", take("lbl" + (nm.replace(PREFIX_RE, "") || nm)));
+  }
+  return m;
+}
+
+/* ---------- Control rendering (shared by builder and saved file) ---------- */
+function controlHTML(it, idp){
+  const id = idp + it.id;
+  const star = it.required ? '<span class="req" aria-hidden="true"> *</span>' : "";
+  const cap = `<label class="cap" for="${id}">${esc(it.label)}${star}</label>`;
+  const req = it.required ? " required" : "";
+  const opts = Array.isArray(it.options) ? it.options : [];
+  switch(it.type){
+    case "label":   return `<div class="ctl c-label sz-${esc(it.size.toLowerCase())}${it.bold ? " b" : ""}">${esc(it.text)}</div>`;
+    case "header":  return `<div class="ctl c-header" role="heading" aria-level="2">${esc(it.text)}</div>`;
+    case "divider": return `<div class="ctl c-divider"><hr></div>`;
+    case "text":    return `<div class="ctl">${cap}<input type="text" id="${id}" placeholder="${esc(it.hint)}"${req}></div>`;
+    case "textarea":return `<div class="ctl">${cap}<textarea id="${id}" placeholder="${esc(it.hint)}"${req}></textarea></div>`;
+    case "number":  return `<div class="ctl">${cap}<input type="number" id="${id}" placeholder="${esc(it.hint)}"${it.min !== "" ? ` min="${esc(it.min)}"` : ""}${it.max !== "" ? ` max="${esc(it.max)}"` : ""}${req}></div>`;
+    case "date": {
+      const t = {"Date":"date","Time":"time","Date and time":"datetime-local"}[it.mode] || "date";
+      return `<div class="ctl">${cap}<input type="${t}" id="${id}"${req}></div>`;
+    }
+    case "dropdown":
+      return `<div class="ctl">${cap}<select id="${id}"${req}><option value="">Select…</option>${opts.map(o => `<option${o === it.value ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></div>`;
+    case "combo":
+      return `<div class="ctl">${cap}<input type="text" id="${id}" list="${id}_list" placeholder="${it.multi ? "Type or pick, separate with commas" : "Type or pick"}" autocomplete="off"${req}><datalist id="${id}_list">${opts.map(o => `<option value="${esc(o)}"></option>`).join("")}</datalist></div>`;
+    case "radio":
+      return `<div class="ctl c-radio ${it.layout === "Horizontal" ? "horizontal" : ""}" role="radiogroup" aria-labelledby="${id}_cap"><div class="cap" id="${id}_cap">${esc(it.label)}${star}</div><div class="opts">${opts.map((o,i) => `<label><input type="radio" name="${id}" value="${esc(o)}"${o === it.value ? " checked" : ""}${i === 0 ? req : ""}> ${esc(o)}</label>`).join("")}</div></div>`;
+    case "checkbox":
+      return `<div class="ctl c-check"><label><input type="checkbox"${it.value ? " checked" : ""}> <span>${esc(it.label)}</span></label></div>`;
+    case "toggle":
+      return `<div class="ctl c-check"><label><input type="checkbox" role="switch" class="switch"${it.value ? " checked" : ""}> <span>${esc(it.label)}</span></label></div>`;
+    case "signature":
+      return `<div class="ctl c-sig"><div class="cap">${esc(it.label)}${star}</div><div class="sigline"></div></div>`;
+  }
+  return "";
+}
+
+/* ---------- Builder rendering ---------- */
+function posStyle(it){
+  return `left:calc(${it.col} * 100% / ${COLS} + 4px);top:${it.row * R + 4}px;width:calc(${it.w} * 100% / ${COLS} - 8px);height:${it.h * R - 8}px`;
+}
+function renderCanvas(){
+  const edit = mode === "edit";
+  layer.innerHTML = sorted().map(it =>
+    `<div class="item${edit && sel === it.id ? " sel" : ""}" data-id="${it.id}" style="${posStyle(it)}">` +
+    `<div class="inner"${edit ? " inert" : ""}>${controlHTML(it, "b_")}</div>${edit ? '<div class="rh" title="Drag to resize"></div>' : ""}</div>`
+  ).join("") + (items.length || !edit ? "" : '<div class="empty">Drag controls here, or click one on the left.</div>');
+  sizeCanvas(0);
+  $("#pvTitle").textContent = title || "Untitled form";
+}
+function sizeCanvas(extraRows){
+  const minRows = mode === "edit" ? Math.max(maxBottom() + 6 + extraRows, 14) : maxBottom();
+  canvas.style.height = (minRows * R) + "px";
+}
+function buildPalette(){
+  $("#palette").innerHTML = GROUPS.map(([g, list]) =>
+    `<div class="grp">${g}</div>` + list.map(t =>
+      `<button class="pal" data-type="${t}"><svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[t]}</svg>${TYPES[t].name}</button>`
+    ).join("")
+  ).join("");
+}
+
+function fieldHTML(it, [k, lbl, kind, choices]){
+  const v = it[k];
+  switch(kind){
+    case "text":   return `<label class="f"><span>${lbl}</span><input type="text" data-k="${k}" value="${esc(v)}"></label>`;
+    case "area":   return `<label class="f"><span>${lbl}</span><textarea data-k="${k}" rows="3">${esc(v)}</textarea></label>`;
+    case "lines":  return `<label class="f"><span>${lbl}</span><textarea data-k="${k}" rows="5">${esc(v.join("\n"))}</textarea></label>`;
+    case "check":  return `<label class="f chk"><input type="checkbox" data-k="${k}"${v ? " checked" : ""}><span>${lbl}</span></label>`;
+    case "select": return `<label class="f"><span>${lbl}</span><select data-k="${k}">${choices.map(c => `<option${c === v ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>`;
+    case "choice": return `<label class="f"><span>${lbl}</span><select data-k="${k}"><option value="">None</option>${it.options.map(c => `<option${c === v ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>`;
+  }
+  return "";
+}
+function buildProps(){
+  const it = byId(sel);
+  if(!it){
+    props.innerHTML = `<p class="muted">Select a control to change it.</p>
+      <div class="tips"><b>Arrow keys</b> move<br><b>Shift + Arrow keys</b> resize<br><b>Delete</b> removes<br><b>Ctrl + D</b> duplicates<br><b>Ctrl + Z</b> undo</div>`;
+    return;
+  }
+  const auto = nameMap().get(it.id);
+  props.innerHTML = `<h2>${TYPES[it.type].name}</h2>` +
+    FIELDS[it.type].map(f => fieldHTML(it, f)).join("") +
+    `<div class="adv"><label class="f"><span>Name in Power Apps</span><input type="text" data-k="name" value="${esc(it.name)}" placeholder="${esc(auto)}" spellcheck="false"></label>
+     <div class="actions"><button class="btn" data-act="dup">Duplicate</button><button class="btn" data-act="del">Delete</button></div></div>`;
+}
+function updateChrome(){
+  const cur = snapshot(), dirty = cur !== savedSnap;
+  $("#status").textContent = dirty ? (items.length || title ? "Unsaved changes" : "") : "Saved";
+  $("#undo").disabled = hi <= 0;
+  $("#redo").disabled = hi >= hist.length - 1;
+  document.title = (title || "Untitled form") + " – Form Builder";
+}
+function renderAll(){renderCanvas(); buildProps(); updateChrome();}
+
+/* ---------- History, draft ---------- */
+function record(){
+  const s = snapshot();
+  if(s === hist[hi]) return;
+  hist = hist.slice(0, hi + 1); hist.push(s);
+  if(hist.length > 300) hist.shift();
+  hi = hist.length - 1;
+  saveDraft(); updateChrome();
+}
+function restore(s){
+  const d = JSON.parse(s); title = d.title; items = d.items;
+  if(!byId(sel)) sel = null;
+  $("#title").value = title; renderAll(); saveDraft();
+}
+function undo(){if(hi > 0){hi--; restore(hist[hi]);}}
+function redo(){if(hi < hist.length - 1){hi++; restore(hist[hi]);}}
+function saveDraft(){
+  try{localStorage.setItem(DRAFT_KEY, JSON.stringify({title, items, saved:snapshot() === savedSnap}));}catch(e){}
+}
+function resetHistory(saved){hist = [snapshot()]; hi = 0; savedSnap = saved ? hist[0] : ""; saveDraft();}
+
+/* ---------- Load / sanitize ---------- */
+function cleanItem(raw){
+  if(!raw || typeof raw !== "object" || !Object.prototype.hasOwnProperty.call(TYPES, raw.type)) return null;
+  const t = TYPES[raw.type], it = makeItem(raw.type, 0, 0);
+  for(const k of Object.keys(t.props)){
+    const d = t.props[k], v = raw[k];
+    if(Array.isArray(d)){ if(Array.isArray(v)) it[k] = v.map(x => String(x)).filter(x => x.trim()).slice(0, 500); }
+    else if(typeof d === "boolean") it[k] = v === true;
+    else if(typeof v === "string" || typeof v === "number") it[k] = String(v).slice(0, 5000);
+  }
+  const sels = {size:["Small","Normal","Large"], mode:["Date","Time","Date and time"], layout:["Vertical","Horizontal"]};
+  for(const k in sels) if(k in it && !sels[k].includes(it[k])) it[k] = t.props[k];
+  it.name = typeof raw.name === "string" ? cleanName(raw.name) : "";
+  it.w = clampInt(raw.w, t.mw, COLS); it.h = clampInt(raw.h, t.mh, 200);
+  it.col = clampInt(raw.col, 0, COLS - it.w); it.row = clampInt(raw.row, 0, 5000);
+  return it;
+}
+function loadData(d){
+  if(!d || !Array.isArray(d.items)) throw new Error("bad");
+  title = typeof d.title === "string" ? d.title.slice(0, 200) : "";
+  items = d.items.slice(0, 2000).map(cleanItem).filter(Boolean);
+  sel = null; $("#title").value = title;
+}
+function parseFile(text){
+  text = text.replace(/^﻿/, "");
+  if(/^\s*\{/.test(text)) return JSON.parse(text);
+  const doc = new DOMParser().parseFromString(text, "text/html");
+  const s = doc.getElementById("form-builder-data");
+  if(!s) throw new Error("none");
+  return JSON.parse(s.textContent);
+}
+function confirmDiscard(){
+  return snapshot() === savedSnap || !(items.length || title) || confirm("Discard unsaved changes to this form?");
+}
+async function openFile(file){
+  if(!file || !confirmDiscard()) return;
+  try{
+    loadData(parseFile(await file.text()));
+    resetHistory(true); setMode("edit"); renderAll();
+    scroller.scrollTop = 0;
+  }catch(e){
+    alert("This file is not a form saved from Form Builder.");
+  }
+}
+
+/* ---------- Save (self-contained HTML) ---------- */
+/* Power Fx text literal; line breaks become Char(10) so they survive in the spec table. */
+function pfStr(s){
+  return String(s).replace(/\r\n?/g, "\n").split("\n").map(p => '"' + p.replace(/"/g, '""') + '"').join(" & Char(10) & ");
+}
+function specRows(){
+  const cw = PA_W / COLS, names = nameMap(), rows = [];
+  for(const it of sorted()){
+    const nm = names.get(it.id), capName = names.get(it.id + ":cap");
+    const X = Math.round(it.col * cw + 4), Y = it.row * R + 4, W = Math.round(it.w * cw - 8), H = it.h * R - 8;
+    const req = it.required ? "Yes" : "";
+    const items_ = () => "Items: [" + it.options.map(pfStr).join(", ") + "]";
+    let p = [], ctl = "", cy = Y, ch = H;
+    if(HAS_CAPTION.has(it.type)){
+      rows.push({name:capName, ctl:"Label", p:["Text: " + pfStr(it.label + (it.required ? " *" : "")), "FontWeight: FontWeight.Semibold"], X, Y, W, H:20, req:""});
+      cy = Y + 24; ch = H - 24;
+    }
+    switch(it.type){
+      case "label":    ctl = "Label"; p = ["Text: " + pfStr(it.text), "Size: " + ({Small:11, Normal:13, Large:18}[it.size])]; if(it.bold) p.push("FontWeight: FontWeight.Bold"); break;
+      case "header":   ctl = "Label"; p = ["Text: " + pfStr(it.text), "Size: 18", "FontWeight: FontWeight.Semibold", "Note: add a 2 px line under the header (e.g. a Rectangle)"]; break;
+      case "divider":  ctl = "Rectangle"; p = ["Height: 1", "Fill: RGBA(184, 190, 198, 1)"]; cy = Y + Math.round(H / 2); ch = 1; break;
+      case "text":     ctl = "Text input"; p = ["Mode: TextMode.SingleLine"]; if(it.hint) p.push("HintText: " + pfStr(it.hint)); break;
+      case "textarea": ctl = "Text input"; p = ["Mode: TextMode.MultiLine"]; if(it.hint) p.push("HintText: " + pfStr(it.hint)); break;
+      case "number":   ctl = "Text input"; p = ["Format: TextFormat.Number"]; if(it.hint) p.push("HintText: " + pfStr(it.hint));
+                       if(it.min !== "" || it.max !== "") p.push(`Note: validate value ${it.min !== "" ? "≥ " + it.min : ""}${it.min !== "" && it.max !== "" ? " and " : ""}${it.max !== "" ? "≤ " + it.max : ""}`); break;
+      case "date":     ctl = "Date picker";
+                       if(it.mode === "Date") p = ["Format: DateTimeFormat.ShortDate"];
+                       else if(it.mode === "Time"){ ctl = "Dropdown (×2)"; p = ["Note: time only, use hour (00–23) and minute (00–59) dropdowns"]; }
+                       else p = ["Format: DateTimeFormat.ShortDate", "Note: add hour and minute dropdowns for the time"]; break;
+      case "checkbox": ctl = "Checkbox"; p = ["Text: " + pfStr(it.label), "Default: " + it.value]; break;
+      case "toggle":
+        rows.push({name:nm, ctl:"Toggle", p:["Default: " + it.value], X, Y: Y + Math.round((H - 32) / 2), W:60, H:32, req:""});
+        rows.push({name:capName, ctl:"Label", p:["Text: " + pfStr(it.label)], X: X + 68, Y, W: Math.max(20, W - 68), H, req:""});
+        continue;
+      case "dropdown": ctl = "Dropdown"; p = [items_(), "Default: " + (it.value ? pfStr(it.value) : "Blank()"), "AllowEmptySelection: true"]; break;
+      case "combo":    ctl = "Combo box"; p = [items_(), "SelectMultiple: " + it.multi, "IsSearchable: true", "Note: the saved form accepts free typing; a Power Apps Combo box only accepts choices from Items"]; break;
+      case "radio":    ctl = "Radio"; p = [items_(), "Layout: Layout." + it.layout]; if(it.value) p.push("Default: " + pfStr(it.value)); break;
+      case "signature":ctl = "Pen input"; p = ["Note: captures the signature"]; break;
+    }
+    rows.push({name:nm, ctl, p, X, Y:cy, W, H:ch, req});
+  }
+  return rows;
+}
+function exportHTML(){
+  const data = {app:"form-builder", version:1, title, savedAt:new Date().toISOString(), columns:COLS, rowHeight:R,
+    items:sorted().map(({id, ...rest}) => rest)};
+  const json = JSON.stringify(data, null, 1).replace(/</g, "\\u003c");
+  const t = esc(title || "Untitled form");
+  const body = sorted().map(it =>
+    `<div class="item" style="grid-column:${it.col + 1} / span ${it.w};grid-row:${it.row + 1} / span ${it.h}">${controlHTML(it, "f_")}</div>`).join("\n");
+  const spec = specRows().map((r, i) =>
+    `<tr><td>${i + 1}</td><td><code>${esc(r.name)}</code></td><td>${esc(r.ctl)}</td><td>${r.p.map(s => s.startsWith("Note: ") ? `<em class="note">${esc(s)}</em>` : esc(s)).join("<br>")}</td><td>${r.req}</td><td>${r.X}</td><td>${r.Y}</td><td>${r.W}</td><td>${r.H}</td></tr>`).join("\n");
+  const saved = new Date().toLocaleString();
+  const height = maxBottom() * R;
+  const tall = height > 768 ? `\n<p class="warn">This form is ${height} px tall, taller than the 768 px screen. Place the controls in a scrollable area (a scrollable screen or a container with vertical scrolling), or split the form across screens.</p>` : "";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${t}</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 "Segoe UI",system-ui,sans-serif;color:#1f2328;background:#f3f4f6}
+main{max-width:1400px;margin:0 auto;padding:24px}
+.sheet{background:#fff;border:1px solid #dde1e6;border-radius:6px;padding:20px}
+h1{font-size:22px;font-weight:600;margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(${COLS},minmax(0,1fr));grid-auto-rows:${R - 8}px;gap:8px}
+.item{min-width:0}
+${CONTROL_CSS}
+details{margin-top:24px;background:#fff;border:1px solid #dde1e6;border-radius:6px;padding:12px 20px}
+summary{cursor:pointer;font-weight:600}
+.spec p{color:#4b5563;margin:12px 0}
+.spec p.warn{color:#7a4b00;background:#fff4e0;border-left:3px solid #c27c0e;padding:8px 12px}
+.note{color:#6b7280}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid #e5e7eb;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#f3f4f6;font-weight:600}
+td:nth-child(n+6){text-align:right;font-variant-numeric:tabular-nums}
+code{font-family:Consolas,monospace;font-size:12px}
+.meta{color:#6b7280;font-size:12px;margin-top:16px}
+@media (max-width:700px){.grid .item{grid-column:1 / -1 !important;grid-row:auto !important;min-height:32px}.grid .item:has(textarea){min-height:112px}}
+@media print{body{background:#fff}main{padding:0}.sheet{border:0;padding:0}details:not([open]),.meta{display:none}}
+</style>
+</head>
+<body>
+<main>
+<div class="sheet">
+<h1>${t}</h1>
+<form class="grid">
+${body}
+</form>
+</div>
+<details class="spec">
+<summary>Power Apps build specification</summary>
+<p>Positions are in pixels for a ${PA_W} × 768 (tablet) Power Apps screen. Each field label is a separate Label control placed above its input. Names follow common Power Apps prefixes. Lines starting with “Note:” are manual steps, not properties.</p>${tall}
+<table>
+<thead><tr><th>#</th><th>Name</th><th>Power Apps control</th><th>Properties</th><th>Required</th><th>X</th><th>Y</th><th>Width</th><th>Height</th></tr></thead>
+<tbody>
+${spec}
+</tbody>
+</table>
+</details>
+<p class="meta">Saved ${esc(saved)}. To edit this form, open this file in Form Builder.</p>
+</main>
+<script type="application/json" id="form-builder-data">
+${json}
+<\/script>
+</body>
+</html>`;
+}
+function fileName(){
+  return ((title || "Untitled form").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "").trim().slice(0, 100) || "form") + ".html";
+}
+async function save(){
+  record();   // Ctrl+S while typing in a field: put the latest edit into history first
+  const html = exportHTML(), name = fileName();
+  if(window.showSaveFilePicker){
+    try{
+      const h = await window.showSaveFilePicker({suggestedName:name, types:[{description:"Form", accept:{"text/html":[".html"]}}]});
+      const w = await h.createWritable(); await w.write(html); await w.close();
+      markSaved(); return;
+    }catch(e){ if(e && e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([html], {type:"text/html"}));
+  a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  markSaved();
+}
+function markSaved(){savedSnap = snapshot(); saveDraft(); updateChrome();}
+
+/* ---------- Mode ---------- */
+function setMode(m){
+  mode = m;
+  document.body.classList.toggle("edit", m === "edit");
+  document.body.classList.toggle("preview", m === "preview");
+  $("#mEdit").setAttribute("aria-pressed", m === "edit");
+  $("#mPreview").setAttribute("aria-pressed", m === "preview");
+  renderAll();
+}
+
+/* ---------- Selection & edits ---------- */
+function select(id){
+  if(sel === id) return;
+  sel = id;
+  layer.querySelectorAll(".item").forEach(el => el.classList.toggle("sel", el.dataset.id === id));
+  buildProps();
+}
+function removeSel(){
+  if(!sel) return;
+  items = items.filter(i => i.id !== sel); sel = null;
+  renderAll(); record();
+}
+function duplicateSel(){
+  const it = byId(sel); if(!it) return;
+  const c = {...clone(it), id:"c" + (nextId++), name:""};
+  Object.assign(c, findFree(it.col, it.row + it.h, it.w, it.h, null));
+  items.push(c); sel = c.id; renderAll(); record(); reveal(c);
+}
+function addAtEnd(type){
+  const it = makeItem(type, 0, 0);
+  Object.assign(it, findFree(0, maxBottom(), it.w, it.h, null));
+  items.push(it); sel = it.id; renderAll(); record(); reveal(it);
+}
+function reveal(it){
+  const el = layer.querySelector(`[data-id="${it.id}"]`);
+  if(el) el.scrollIntoView({block:"nearest", behavior:"smooth"});
+}
+function nudge(dx, dy, resize){
+  const it = byId(sel); if(!it) return;
+  const t = TYPES[it.type];
+  if(resize){
+    const w = Math.min(COLS - it.col, Math.max(t.mw, it.w + dx)), h = Math.max(t.mh, it.h + dy);
+    if(!collides(it.col, it.row, w, h, it.id)){it.w = w; it.h = h;}
+  }else{
+    const c = Math.min(COLS - it.w, Math.max(0, it.col + dx)), r = Math.max(0, it.row + dy);
+    if(!collides(c, r, it.w, it.h, it.id)){it.col = c; it.row = r;}
+  }
+  renderCanvas(); record(); reveal(it);
+}
+
+/* ---------- Drag and drop (pointer events: mouse, pen and touch) ---------- */
+let drag = null, suppressClick = false;
+const ghost = document.createElement("div"); ghost.className = "ghost"; ghost.hidden = true; canvas.append(ghost);
+const floater = document.createElement("div"); floater.className = "floater"; floater.hidden = true; document.body.append(floater);
+
+function cellAt(e){
+  const r = canvas.getBoundingClientRect(), cw = r.width / COLS;
+  return {c:Math.floor((e.clientX - r.left) / cw), r:Math.floor((e.clientY - r.top) / R), fx:(e.clientX - r.left) / cw, fy:(e.clientY - r.top) / R, rect:r};
+}
+function overCanvas(e){
+  const s = scroller.getBoundingClientRect(), r = canvas.getBoundingClientRect();
+  return e.clientX >= Math.max(s.left, r.left) && e.clientX <= Math.min(s.right, r.right) && e.clientY >= s.top && e.clientY <= s.bottom;
+}
+let scrollTimer = null;
+function autoScroll(e){
+  const s = scroller.getBoundingClientRect();
+  let v = 0;
+  if(e.clientY > s.bottom - 40) v = 14; else if(e.clientY < s.top + 40 && e.clientY > s.top - 20) v = -14;
+  clearInterval(scrollTimer); scrollTimer = null;
+  if(v) scrollTimer = setInterval(() => { scroller.scrollTop += v; if(v > 0) sizeCanvas(4); }, 30);
+}
+
+$("#palette").addEventListener("pointerdown", e => {
+  const b = e.target.closest(".pal");
+  suppressClick = false;
+  if(!b || e.button !== 0 || mode !== "edit") return;
+  record();
+  const t = TYPES[b.dataset.type];
+  drag = {mode:"new", type:b.dataset.type, w:t.w, h:t.h, offC:0, offR:0, x0:e.clientX, y0:e.clientY, started:false, id:null};
+});
+$("#palette").addEventListener("click", e => {
+  const b = e.target.closest(".pal");
+  if(!b) return;
+  if(suppressClick){suppressClick = false; return;}
+  addAtEnd(b.dataset.type);
+});
+
+canvas.addEventListener("pointerdown", e => {
+  if(mode !== "edit" || e.button !== 0) return;
+  record();   // capture a property edit still in a focused field (it gets no change event when the panel is rebuilt)
+  const el = e.target.closest(".item");
+  if(!el){ select(null); return; }
+  const it = byId(el.dataset.id);
+  select(it.id);
+  const resize = !!e.target.closest(".rh");
+  const p = cellAt(e);
+  drag = {mode:resize ? "resize" : "move", id:it.id, type:it.type, w:it.w, h:it.h,
+          offC:p.c - it.col, offR:p.r - it.row, x0:e.clientX, y0:e.clientY, started:false};
+  e.preventDefault();
+});
+
+document.addEventListener("pointermove", e => {
+  if(!drag) return;
+  if(!drag.started){
+    if(Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+    drag.started = true; document.body.classList.add("busy");
+    if(drag.mode === "new"){ floater.textContent = TYPES[drag.type].name; floater.hidden = false; suppressClick = true; }
+    if(drag.mode === "move") layer.querySelector(`[data-id="${drag.id}"]`)?.classList.add("dragging");
+  }
+  autoScroll(e);
+  const p = cellAt(e);
+  if(drag.mode === "resize"){
+    const it = byId(drag.id), t = TYPES[it.type];
+    const w = Math.min(COLS - it.col, Math.max(t.mw, Math.round(p.fx - it.col)));
+    const h = Math.max(t.mh, Math.round(p.fy - it.row));
+    if((w !== it.w || h !== it.h) && !collides(it.col, it.row, w, h, it.id)){
+      it.w = w; it.h = h;
+      const el = layer.querySelector(`[data-id="${it.id}"]`);
+      if(el){ el.style.cssText = posStyle(it); el.querySelector(".inner").innerHTML = controlHTML(it, "b_"); }
+      sizeCanvas(4);
+    }
+    return;
+  }
+  if(drag.mode === "new") floater.style.transform = `translate(${e.clientX + 14}px,${e.clientY + 14}px)`;
+  if(!overCanvas(e)){ ghost.hidden = true; drag.target = null; return; }
+  const c = Math.min(COLS - drag.w, Math.max(0, p.c - drag.offC)), r = Math.max(0, p.r - drag.offR);
+  const t = findFree(c, r, drag.w, drag.h, drag.id);
+  drag.target = t;
+  ghost.style.cssText = posStyle({col:t.col, row:t.row, w:drag.w, h:drag.h});
+  ghost.hidden = false;
+  if((t.row + drag.h + 4) * R > canvas.offsetHeight) canvas.style.height = ((t.row + drag.h + 6) * R) + "px";
+});
+
+function endDrag(apply){
+  if(!drag) return;
+  const d = drag; drag = null;
+  clearInterval(scrollTimer); scrollTimer = null;
+  ghost.hidden = true; floater.hidden = true; document.body.classList.remove("busy");
+  setTimeout(() => { suppressClick = false; }, 0);   // the click after a drag may land outside the palette
+  if(!d.started) return;
+  if(apply && d.mode === "new" && d.target){
+    const it = makeItem(d.type, d.target.col, d.target.row);
+    items.push(it); sel = it.id;
+  }else if(apply && d.mode === "move" && d.target){
+    const it = byId(d.id); it.col = d.target.col; it.row = d.target.row;
+  }
+  renderAll(); record();
+}
+document.addEventListener("pointerup", () => endDrag(true));
+document.addEventListener("pointercancel", () => endDrag(false));
+
+/* ---------- Properties panel ---------- */
+props.addEventListener("input", e => {
+  const k = e.target.dataset.k, it = byId(sel);
+  if(!k || !it) return;
+  const el = e.target;
+  if(el.type === "checkbox") it[k] = el.checked;
+  else if(k === "options"){
+    it.options = el.value.split("\n").map(s => s.trim()).filter(Boolean);
+    if(it.value && !it.options.includes(it.value)) it.value = "";
+  }
+  else if(k === "name") it.name = cleanName(el.value);
+  else it[k] = el.value;
+  const node = layer.querySelector(`[data-id="${it.id}"] .inner`);
+  if(node) node.innerHTML = controlHTML(it, "b_");
+  if(k !== "name"){ const n = props.querySelector('[data-k="name"]'); if(n) n.placeholder = nameMap().get(it.id); }
+  updateChrome();
+});
+props.addEventListener("change", e => {
+  const k = e.target.dataset.k;
+  if(!k) return;
+  if(k === "options" || k === "name") buildProps();
+  record();
+});
+props.addEventListener("click", e => {
+  const a = e.target.closest("[data-act]");
+  if(!a) return;
+  if(a.dataset.act === "del") removeSel();
+  if(a.dataset.act === "dup") duplicateSel();
+});
+
+/* ---------- Header ---------- */
+$("#title").addEventListener("input", e => { title = e.target.value; $("#pvTitle").textContent = title || "Untitled form"; updateChrome(); });
+$("#title").addEventListener("change", record);
+$("#title").addEventListener("keydown", e => { if(e.key === "Enter") e.target.blur(); });
+$("#undo").addEventListener("click", undo);
+$("#redo").addEventListener("click", redo);
+$("#mEdit").addEventListener("click", () => setMode("edit"));
+$("#mPreview").addEventListener("click", () => { sel = null; setMode("preview"); });
+$("#save").addEventListener("click", save);
+$("#open").addEventListener("click", () => $("#file").click());
+$("#file").addEventListener("change", e => { openFile(e.target.files[0]); e.target.value = ""; });
+$("#new").addEventListener("click", () => {
+  if(!confirmDiscard()) return;
+  title = ""; items = []; sel = null; $("#title").value = "";
+  resetHistory(false); setMode("edit");
+});
+
+/* Drop a saved form file anywhere on the window to open it. */
+window.addEventListener("dragover", e => { if(e.dataTransfer.types.includes("Files")) e.preventDefault(); });
+window.addEventListener("drop", e => { if(e.dataTransfer.files.length){ e.preventDefault(); openFile(e.dataTransfer.files[0]); } });
+
+/* ---------- Keyboard ---------- */
+document.addEventListener("keydown", e => {
+  const ctrl = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+  if(ctrl && key === "s"){ e.preventDefault(); save(); return; }
+  const tgt = e.target.closest ? e.target : document.body;
+  // Text-entry fields keep their own keys (typing, native text undo). Checkboxes do not need them.
+  if(tgt.closest("textarea,input:not([type=checkbox]):not([type=radio])")) return;
+  if(ctrl && key === "z"){ e.preventDefault(); record(); e.shiftKey ? redo() : undo(); return; }
+  if(ctrl && key === "y"){ e.preventDefault(); redo(); return; }
+  if(mode !== "edit" || !sel) return;
+  if(ctrl && key === "d"){ e.preventDefault(); duplicateSel(); return; }
+  if(tgt.tagName === "SELECT") return;   // arrow keys belong to the open list
+  const arrows = {arrowleft:[-1,0], arrowright:[1,0], arrowup:[0,-1], arrowdown:[0,1]};
+  if(arrows[key]){ e.preventDefault(); nudge(...arrows[key], e.shiftKey); return; }
+  if(key === "delete" || key === "backspace"){ e.preventDefault(); removeSel(); return; }
+  if(key === "escape") select(null);
+});
+
+window.addEventListener("beforeunload", e => {
+  if(snapshot() !== savedSnap && (items.length || title)){ e.preventDefault(); e.returnValue = ""; }
+});
+
+/* ---------- Start ---------- */
+buildPalette();
+(function init(){
+  let saved = false;
+  try{
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    if(d){ loadData(d); saved = d.saved === true; }
+  }catch(e){ title = ""; items = []; }
+  resetHistory(saved);
+  renderAll();
+})();
+</script>
+</body>
+</html>
